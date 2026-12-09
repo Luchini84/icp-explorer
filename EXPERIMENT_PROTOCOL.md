@@ -25,6 +25,10 @@ ICP Explorer is best understood as a **digital stress lab**, not a finished cons
 
 **Release scope:** this repository release contains the experiment documentation, the raw 6,048-log archive, supporting research materials, and selected ICP Explorer research tools and CLI components. The **complete ICP Explorer application is not distributed** in this release. It remains available for research collaboration and joint development.
 
+## Conceptual origin: the instrument behind the question
+
+ICP Explorer was not born as a conventional HTML validator or prompt tester. It began with a question: what if some strange model behaviors are not random bugs, but repeated responses to the structure of the data they have seen? The project uses the Vedantic distinction between *saṃskāra* and *vāsanā* as a metaphor for the relationship between a latent structural imprint and an observable behavioral tendency. Because a full training-scale experiment was impossible for an independent researcher, an instrument was needed to make the question testable at a smaller scale: inspect corrupted code, inject it into controlled contexts, preserve the prompts and responses, and examine the results with a second model. Gemini Build helped translate that logic into the first prototype; Tudor Munteanu later extracted the Python CLI used for the B200 campaign. The application is not the hypothesis itself. It is the instrument built to examine it—and the campaign remains a behavioral stress test, not proof of permanent trauma.
+
 ## Repository placement
 
 In the released documentation structure, this protocol should be placed in the repository root, next to `README-CLI.md` and the other documentation files. The complete application is not part of this release; selected research tools and CLI components are included.
