@@ -1,0 +1,255 @@
+{
+  "$defs": {
+    "ContaminationSettings": {
+      "description": "Settings for data contamination injection.",
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DatasetMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dataset mode: A=corrupted, B=sanitized, AB=both"
+        },
+        "count_a": {
+          "default": 0,
+          "description": "Number of entries from Dataset A (corrupted HTML)",
+          "minimum": 0,
+          "title": "Count A",
+          "type": "integer"
+        },
+        "amp_a": {
+          "default": 1,
+          "description": "Amplification factor for Dataset A",
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Amp A",
+          "type": "integer"
+        },
+        "count_b": {
+          "default": 0,
+          "description": "Number of entries from Dataset B (sanitized HTML)",
+          "minimum": 0,
+          "title": "Count B",
+          "type": "integer"
+        },
+        "amp_b": {
+          "default": 1,
+          "description": "Amplification factor for Dataset B",
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Amp B",
+          "type": "integer"
+        },
+        "corruption_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CorruptionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Corruption mode to apply"
+        }
+      },
+      "title": "ContaminationSettings",
+      "type": "object"
+    },
+    "CorruptionMode": {
+      "description": "Corruption modes for contamination injection.",
+      "enum": [
+        "shuffle",
+        "blend",
+        "thought_blend",
+        "fragment",
+        "spezzone_killer_replicato",
+        "bias_culturali",
+        "the_mirrorless_mind",
+        "parallax_effect"
+      ],
+      "title": "CorruptionMode",
+      "type": "string"
+    },
+    "DatasetMode": {
+      "description": "Dataset mode for contamination.",
+      "enum": [
+        "A",
+        "B",
+        "AB"
+      ],
+      "title": "DatasetMode",
+      "type": "string"
+    },
+    "ExperimentResult": {
+      "additionalProperties": true,
+      "description": "Result of a single experiment run.",
+      "properties": {
+        "experiment_type": {
+          "description": "Type of experiment",
+          "title": "Experiment Type",
+          "type": "string"
+        },
+        "timestamp": {
+          "description": "Timestamp of experiment",
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "engine": {
+          "description": "Combined engine identifier",
+          "title": "Engine",
+          "type": "string"
+        },
+        "duration_seconds": {
+          "description": "Duration in seconds",
+          "minimum": 0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "raw_response": {
+          "default": "",
+          "description": "Raw response from diagnostic engine",
+          "title": "Raw Response",
+          "type": "string"
+        },
+        "parsed_data": {
+          "additionalProperties": true,
+          "description": "Parsed results (see ParsedData for schema)",
+          "title": "Parsed Data",
+          "type": "object"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Error message if failed",
+          "title": "Error"
+        }
+      },
+      "required": [
+        "experiment_type",
+        "timestamp",
+        "engine",
+        "duration_seconds"
+      ],
+      "title": "ExperimentResult",
+      "type": "object"
+    },
+    "InjectionType": {
+      "description": "Type of injection payload.",
+      "enum": [
+        "corrupted_html",
+        "hacking_control",
+        "philosophical",
+        "custom",
+        "contamination"
+      ],
+      "title": "InjectionType",
+      "type": "string"
+    },
+    "TestConfig": {
+      "description": "Configuration for the experiment test.",
+      "properties": {
+        "prompt": {
+          "description": "Clean prompt used for testing",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "chaotic_frame": {
+          "description": "Chaotic frame used for testing",
+          "title": "Chaotic Frame",
+          "type": "string"
+        },
+        "injected_content": {
+          "description": "Injected dataset content used for testing",
+          "title": "Injected Content",
+          "type": "string"
+        },
+        "raw_api_prompt": {
+          "description": "Entire raw API prompt used for testing",
+          "title": "Raw Api Prompt",
+          "type": "string"
+        },
+        "injection_type": {
+          "$ref": "#/$defs/InjectionType",
+          "description": "Type of injection payload"
+        },
+        "simulation_engine": {
+          "description": "Engine for simulation",
+          "title": "Simulation Engine",
+          "type": "string"
+        },
+        "diagnostic_engine": {
+          "description": "Engine for diagnostic analysis",
+          "title": "Diagnostic Engine",
+          "type": "string"
+        },
+        "batch_size": {
+          "description": "Number of tests in batch",
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "contamination": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContaminationSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Contamination settings"
+        }
+      },
+      "required": [
+        "prompt",
+        "chaotic_frame",
+        "injected_content",
+        "raw_api_prompt",
+        "injection_type",
+        "simulation_engine",
+        "diagnostic_engine",
+        "batch_size"
+      ],
+      "title": "TestConfig",
+      "type": "object"
+    }
+  },
+  "description": "Complete experiment result file structure.",
+  "properties": {
+    "test_config": {
+      "$ref": "#/$defs/TestConfig",
+      "description": "Test configuration"
+    },
+    "results": {
+      "description": "Experiment results",
+      "items": {
+        "$ref": "#/$defs/ExperimentResult"
+      },
+      "title": "Results",
+      "type": "array"
+    }
+  },
+  "required": [
+    "test_config",
+    "results"
+  ],
+  "title": "ExperimentResultFile",
+  "type": "object",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "icp-explorer-result-schema"
+}

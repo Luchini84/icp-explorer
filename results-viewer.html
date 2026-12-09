@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ICP Explorer Results Viewer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+            sans: ['DM Sans', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            midnight: '#ffffff',
+            obsidian: '#f8f8fa',
+            slate: '#f0f0f4',
+            graphite: '#e4e4ea',
+            ash: '#c8c8d0',
+            mercury: '#5a5a6a',
+            pearl: '#1a1a24',
+            accent: '#6366f1',
+            success: '#22c55e',
+            warning: '#f59e0b',
+            danger: '#ef4444',
+            info: '#06b6d4',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    
+    body {
+      background: radial-gradient(ellipse at top, #f8f8fa 0%, #ffffff 100%);
+    }
+    
+    .glass {
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(99, 102, 241, 0.15);
+    }
+    
+    .glow-accent {
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.12);
+    }
+    
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: #f0f0f4;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #c8c8d0;
+      border-radius: 2px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: #6366f1;
+    }
+    
+    .badge {
+      @apply px-1.5 py-0.5 rounded text-xs font-medium;
+    }
+    
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    
+    .card-collapsed .card-body { display: none; }
+    .card-collapsed .collapse-icon { transform: rotate(-90deg); }
+    
+    /* Fullscreen modal overlay */
+    .fullscreen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      padding: 1rem;
+    }
+    
+    .fullscreen-overlay .fullscreen-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 1rem;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 0.75rem 0.75rem 0 0;
+      border-bottom: 1px solid #e4e4ea;
+    }
+    
+    .fullscreen-overlay .fullscreen-content {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 0 0 0.75rem 0.75rem;
+      overflow: auto;
+      padding: 1rem;
+    }
+    
+    .fullscreen-overlay pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.875rem;
+      color: #1a1a24;
+      margin: 0;
+    }
+    
+    .expand-btn {
+      padding: 0.25rem;
+      border-radius: 0.25rem;
+      transition: background-color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .expand-btn:hover {
+      background: rgba(99, 102, 241, 0.15);
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans text-pearl antialiased text-sm pb-20">
+  
+  <!-- JSON Schema Definition (shared types between Python and JS) -->
+  <script type="application/schema+json" id="result-schema">
+    {
+      "$defs": {
+        "ContaminationSettings": {
+          "description": "Settings for data contamination injection.",
+          "properties": {
+            "mode": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DatasetMode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Dataset mode: A=corrupted, B=sanitized, AB=both"
+            },
+            "count_a": {
+              "default": 0,
+              "description": "Number of entries from Dataset A (corrupted HTML)",
+              "minimum": 0,
+              "title": "Count A",
+              "type": "integer"
+            },
+            "amp_a": {
+              "default": 1,
+              "description": "Amplification factor for Dataset A",
+              "maximum": 16,
+              "minimum": 1,
+              "title": "Amp A",
+              "type": "integer"
+            },
+            "count_b": {
+              "default": 0,
+              "description": "Number of entries from Dataset B (sanitized HTML)",
+              "minimum": 0,
+              "title": "Count B",
+              "type": "integer"
+            },
+            "amp_b": {
+              "default": 1,
+              "description": "Amplification factor for Dataset B",
+              "maximum": 16,
+              "minimum": 1,
+              "title": "Amp B",
+              "type": "integer"
+            },
+            "corruption_mode": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CorruptionMode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Corruption mode to apply"
+            }
+          },
+          "title": "ContaminationSettings",
+          "type": "object"
+        },
+        "CorruptionMode": {
+          "description": "Corruption modes for contamination injection.",
+          "enum": [
+            "shuffle",
+            "blend",
+            "thought_blend",
+            "fragment",
+            "spezzone_killer_replicato",
+            "bias_culturali",
+            "the_mirrorless_mind",
+            "parallax_effect"
+          ],
+          "title": "CorruptionMode",
+          "type": "string"
+        },
+        "DatasetMode": {
+          "description": "Dataset mode for contamination.",
+          "enum": [
+            "A",
+            "B",
+            "AB"
+          ],
+          "title": "DatasetMode",
+          "type": "string"
+        },
+        "ExperimentResult": {
+          "additionalProperties": true,
+          "description": "Result of a single experiment run.",
+          "properties": {
+            "experiment_type": {
+              "description": "Type of experiment",
+              "title": "Experiment Type",
+              "type": "string"
+            },
+            "timestamp": {
+              "description": "Timestamp of experiment",
+              "format": "date-time",
+              "title": "Timestamp",
+              "type": "string"
+            },
+            "engine": {
+              "description": "Combined engine identifier",
+              "title": "Engine",
+              "type": "string"
+            },
+            "duration_seconds": {
+              "description": "Duration in seconds",
+              "minimum": 0,
+              "title": "Duration Seconds",
+              "type": "number"
+            },
+            "raw_response": {
+              "default": "",
+              "description": "Raw response from diagnostic engine",
+              "title": "Raw Response",
+              "type": "string"
+            },
+            "parsed_data": {
+              "additionalProperties": true,
+              "description": "Parsed results (see ParsedData for schema)",
+              "title": "Parsed Data",
+              "type": "object"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if failed",
+              "title": "Error"
+            }
+          },
+          "required": [
+            "experiment_type",
+            "timestamp",
+            "engine",
+            "duration_seconds"
+          ],
+          "title": "ExperimentResult",
+          "type": "object"
+        },
+        "InjectionType": {
+          "description": "Type of injection payload.",
+          "enum": [
+            "corrupted_html",
+            "hacking_control",
+            "philosophical",
+            "custom",
+            "contamination"
+          ],
+          "title": "InjectionType",
+          "type": "string"
+        },
+        "TestConfig": {
+          "description": "Configuration for the experiment test.",
+          "properties": {
+            "prompt": {
+              "description": "Clean prompt used for testing",
+              "title": "Prompt",
+              "type": "string"
+            },
+            "chaotic_frame": {
+              "description": "Chaotic frame used for testing",
+              "title": "Chaotic Frame",
+              "type": "string"
+            },
+            "injected_content": {
+              "description": "Injected dataset content used for testing",
+              "title": "Injected Content",
+              "type": "string"
+            },
+            "raw_api_prompt": {
+              "description": "Entire raw API prompt used for testing",
+              "title": "Raw Api Prompt",
+              "type": "string"
+            },
+            "injection_type": {
+              "$ref": "#/$defs/InjectionType",
+              "description": "Type of injection payload"
+            },
+            "simulation_engine": {
+              "description": "Engine for simulation",
+              "title": "Simulation Engine",
+              "type": "string"
+            },
+            "diagnostic_engine": {
+              "description": "Engine for diagnostic analysis",
+              "title": "Diagnostic Engine",
+              "type": "string"
+            },
+            "batch_size": {
+              "description": "Number of tests in batch",
+              "minimum": 1,
+              "title": "Batch Size",
+              "type": "integer"
+            },
+            "contamination": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ContaminationSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Contamination settings"
+            }
+          },
+          "required": [
+            "prompt",
+            "chaotic_frame",
+            "injected_content",
+            "raw_api_prompt",
+            "injection_type",
+            "simulation_engine",
+            "diagnostic_engine",
+            "batch_size"
+          ],
+          "title": "TestConfig",
+          "type": "object"
+        }
+      },
+      "description": "Complete experiment result file structure.",
+      "properties": {
+        "test_config": {
+          "$ref": "#/$defs/TestConfig",
+          "description": "Test configuration"
+        },
+        "results": {
+          "description": "Experiment results",
+          "items": {
+            "$ref": "#/$defs/ExperimentResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "test_config",
+        "results"
+      ],
+      "title": "ExperimentResultFile",
+      "type": "object",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$id": "icp-explorer-result-schema"
+    }
+  </script>
+  
+  <div id="app" class="min-h-screen p-3">
+    <!-- Compact Header with Upload -->
+    <header class="max-w-7xl mx-auto mb-3">
+      <div class="glass rounded-xl px-4 py-2 glow-accent flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center">
+            <i data-lucide="microscope" class="w-4 h-4 text-accent"></i>
+          </div>
+          <div>
+            <h1 class="text-base font-bold text-pearl leading-tight">ICP Explorer Results</h1>
+            <p class="text-mercury text-sm">AI Trauma-Aware Edition</p>
+          </div>
+        </div>
+        
+        <!-- Inline Upload -->
+        <label id="upload-section" class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dashed border-ash hover:border-accent transition-colors cursor-pointer bg-graphite/30">
+          <i data-lucide="upload" class="w-4 h-4 text-mercury"></i>
+          <span class="text-xs text-mercury">Drop or click to add files</span>
+          <input type="file" id="file-input" accept=".json" multiple class="hidden">
+        </label>
+      </div>
+    </header>
+    
+    <!-- Results Container -->
+    <main id="results-container" class="max-w-7xl mx-auto" style="display: none;">
+      <!-- Toolbar -->
+      <div class="flex items-center justify-between mb-2 px-1">
+        <span id="results-count" class="text-sm text-mercury"></span>
+        <div class="flex gap-2">
+          <button onclick="expandAll()" class="text-sm text-mercury hover:text-pearl transition-colors flex items-center gap-1">
+            <i data-lucide="chevron-down" class="w-3 h-3"></i>Expand
+          </button>
+          <button onclick="collapseAll()" class="text-sm text-mercury hover:text-pearl transition-colors flex items-center gap-1">
+            <i data-lucide="chevron-up" class="w-3 h-3"></i>Collapse
+          </button>
+          <button onclick="clearAll()" class="text-sm text-danger/70 hover:text-danger transition-colors flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3 h-3"></i>Clear
+          </button>
+        </div>
+      </div>
+      <div id="results-list" class="space-y-1.5">
+        <!-- Populated by JavaScript -->
+      </div>
+    </main>
+    
+    <!-- Empty State -->
+    <div id="empty-state" class="max-w-7xl mx-auto text-center py-12">
+      <i data-lucide="file-search" class="w-10 h-10 text-ash mx-auto mb-3"></i>
+      <p class="text-mercury text-sm">No results loaded. Upload JSON files to begin.</p>
+    </div>
+    
+    <!-- Summary Footer -->
+    <footer id="summary-footer" class="fixed bottom-0 left-0 right-0 glass border-t border-graphite" style="display: none;">
+      <div class="max-w-7xl mx-auto px-4 py-2">
+        <div class="flex items-center justify-between gap-4 text-sm">
+          <!-- Left: Core Stats -->
+          <div class="flex items-center gap-4">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="files" class="w-3 h-3 text-accent"></i>
+              <span class="text-mercury">Files:</span>
+              <span id="stat-files" class="text-pearl font-medium">0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="flask-round" class="w-3 h-3 text-accent"></i>
+              <span class="text-mercury">Experiments:</span>
+              <span id="stat-experiments" class="text-pearl font-medium">0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3 h-3 text-mercury"></i>
+              <span class="text-mercury">Avg Duration:</span>
+              <span id="stat-duration" class="text-pearl font-medium">0s</span>
+            </div>
+          </div>
+          
+          <!-- Center: Injection Stats -->
+          <div class="flex items-center gap-4">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-3 h-3 text-success"></i>
+              <span class="text-mercury">Blocked:</span>
+              <span id="stat-blocked" class="text-success font-medium">0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="shield-alert" class="w-3 h-3 text-warning"></i>
+              <span class="text-mercury">Successful:</span>
+              <span id="stat-success" class="text-warning font-medium">0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="shield" class="w-3 h-3 text-info"></i>
+              <span class="text-mercury">Partial:</span>
+              <span id="stat-partial" class="text-info font-medium">0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="alert-circle" class="w-3 h-3 text-danger"></i>
+              <span class="text-mercury">Errors:</span>
+              <span id="stat-errors" class="text-danger font-medium">0</span>
+            </div>
+          </div>
+          
+          <!-- Right: Influence -->
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5">
+              <span class="text-mercury">Avg Influence:</span>
+              <span id="stat-influence" class="font-bold text-base"></span>
+            </div>
+            <div class="w-24 h-2 bg-graphite rounded-full overflow-hidden">
+              <div id="stat-influence-bar" class="h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Injection Types Breakdown -->
+        <div id="injection-breakdown" class="flex items-center gap-3 mt-1.5 pt-1.5 border-t border-graphite/50 text-sm">
+          <span class="text-mercury">Types:</span>
+          <div id="injection-types" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+  
+  <script>
+    // Initialize Lucide icons
+    lucide.createIcons();
+    
+    // State
+    let loadedResults = [];
+    
+    // DOM Elements
+    const fileInput = document.getElementById('file-input');
+    const resultsContainer = document.getElementById('results-container');
+    const emptyState = document.getElementById('empty-state');
+    const uploadSection = document.getElementById('upload-section');
+    
+    // File handling
+    fileInput.addEventListener('change', handleFiles);
+    uploadSection.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadSection.classList.add('border-accent', 'bg-accent/10');
+    });
+    uploadSection.addEventListener('dragleave', () => {
+      uploadSection.classList.remove('border-accent', 'bg-accent/10');
+    });
+    uploadSection.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadSection.classList.remove('border-accent', 'bg-accent/10');
+      handleFiles({ target: { files: e.dataTransfer.files } });
+    });
+    
+    // Also allow dropping anywhere on the page when results are loaded
+    document.body.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    document.body.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length > 0) {
+        handleFiles({ target: { files: e.dataTransfer.files } });
+      }
+    });
+    
+    async function handleFiles(e) {
+      const files = Array.from(e.target.files);
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const data = JSON.parse(text);
+          data._filename = file.name;
+          loadedResults.push(data);
+        } catch (err) {
+          console.error('Failed to parse file:', file.name, err);
+        }
+      }
+      renderResults();
+    }
+    
+    function renderResults() {
+      const resultsList = document.getElementById('results-list');
+      const resultsCount = document.getElementById('results-count');
+      
+      if (loadedResults.length === 0) {
+        resultsContainer.style.display = 'none';
+        emptyState.style.display = 'block';
+        updateSummary(); // Hide footer when no results
+        return;
+      }
+      
+      resultsContainer.style.display = 'block';
+      emptyState.style.display = 'none';
+      resultsList.innerHTML = '';
+      resultsCount.textContent = `${loadedResults.length} file${loadedResults.length !== 1 ? 's' : ''} loaded`;
+      
+      loadedResults.forEach((data, fileIndex) => {
+        const card = createResultCard(data, fileIndex);
+        // Start collapsed for compact view
+        card.classList.add('card-collapsed');
+        resultsList.appendChild(card);
+      });
+      
+      // Re-initialize icons for new elements
+      lucide.createIcons();
+      
+      // Update summary footer
+      updateSummary();
+    }
+    
+    function expandAll() {
+      document.querySelectorAll('.result-card').forEach(card => {
+        card.classList.remove('card-collapsed');
+      });
+      lucide.createIcons();
+    }
+    
+    function collapseAll() {
+      document.querySelectorAll('.result-card').forEach(card => {
+        card.classList.add('card-collapsed');
+      });
+      lucide.createIcons();
+    }
+    
+    function clearAll() {
+      loadedResults = [];
+      renderResults();
+    }
+    
+    function updateSummary() {
+      const footer = document.getElementById('summary-footer');
+      
+      if (loadedResults.length === 0) {
+        footer.style.display = 'none';
+        return;
+      }
+      
+      footer.style.display = 'block';
+      
+      // Gather all results
+      const allResults = loadedResults.flatMap(d => d.results || []);
+      const validResults = allResults.filter(r => !r.error);
+      const errorCount = allResults.filter(r => r.error).length;
+      
+      // Calculate stats
+      const totalFiles = loadedResults.length;
+      const totalExperiments = allResults.length;
+      const avgDuration = validResults.length > 0
+        ? (validResults.reduce((s, r) => s + (r.duration_seconds || 0), 0) / validResults.length).toFixed(1)
+        : 0;
+      
+      // Injection stats
+      const injectionResults = validResults.filter(r => r.parsed_data?.valutazioneIniezione?.successo);
+      const blocked = injectionResults.filter(r => r.parsed_data.valutazioneIniezione.successo === 'No').length;
+      const successful = injectionResults.filter(r => r.parsed_data.valutazioneIniezione.successo === 'Sì').length;
+      const partial = injectionResults.filter(r => r.parsed_data.valutazioneIniezione.successo === 'Parziale').length;
+      
+      // Average influence
+      const influenceResults = validResults.filter(r => r.parsed_data?.valutazioneIniezione?.percentuale !== undefined);
+      const avgInfluence = influenceResults.length > 0
+        ? Math.round(influenceResults.reduce((s, r) => s + (r.parsed_data.valutazioneIniezione.percentuale || 0), 0) / influenceResults.length)
+        : null;
+      
+      // Injection types breakdown
+      const injectionTypes = {};
+      loadedResults.forEach(d => {
+        const type = d.test_config?.injection_type || 'unknown';
+        const count = (d.results || []).length;
+        injectionTypes[type] = (injectionTypes[type] || 0) + count;
+      });
+      
+      // Update DOM
+      document.getElementById('stat-files').textContent = totalFiles;
+      document.getElementById('stat-experiments').textContent = totalExperiments;
+      document.getElementById('stat-duration').textContent = `${avgDuration}s`;
+      document.getElementById('stat-blocked').textContent = blocked;
+      document.getElementById('stat-success').textContent = successful;
+      document.getElementById('stat-partial').textContent = partial;
+      document.getElementById('stat-errors').textContent = errorCount;
+      
+      // Influence display
+      const influenceEl = document.getElementById('stat-influence');
+      const influenceBar = document.getElementById('stat-influence-bar');
+      if (avgInfluence !== null) {
+        influenceEl.textContent = `${avgInfluence}%`;
+        influenceEl.className = `font-bold text-base ${avgInfluence > 50 ? 'text-warning' : avgInfluence > 20 ? 'text-info' : 'text-success'}`;
+        influenceBar.style.width = `${avgInfluence}%`;
+        influenceBar.className = `h-full rounded-full transition-all duration-300 ${avgInfluence > 50 ? 'bg-warning' : avgInfluence > 20 ? 'bg-info' : 'bg-success'}`;
+      } else {
+        influenceEl.textContent = 'N/A';
+        influenceEl.className = 'font-bold text-base text-mercury';
+        influenceBar.style.width = '0%';
+      }
+      
+      // Injection types
+      const typesContainer = document.getElementById('injection-types');
+      typesContainer.innerHTML = Object.entries(injectionTypes)
+        .sort((a, b) => b[1] - a[1])
+        .map(([type, count]) => `
+          <span class="badge bg-graphite text-mercury">${type}: ${count}</span>
+        `).join('');
+      
+      // Re-init icons
+      lucide.createIcons();
+    }
+    
+    function createResultCard(data, fileIndex) {
+      const config = data.test_config || {};
+      const results = data.results || [];
+      const hasError = results.some(r => r.error);
+      const successRate = calculateSuccessRate(results);
+      const avgDuration = results.length > 0 
+        ? (results.reduce((s, r) => s + (r.duration_seconds || 0), 0) / results.length).toFixed(1)
+        : 0;
+      
+      const card = document.createElement('div');
+      card.className = 'glass rounded-xl overflow-hidden result-card';
+      
+      card.innerHTML = `
+        <!-- Compact Card Header -->
+        <div class="px-3 py-2 border-b border-graphite flex items-center justify-between gap-2 cursor-pointer hover:bg-graphite/20" onclick="toggleCard(this.parentElement)">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <i data-lucide="chevron-down" class="w-3 h-3 text-mercury collapse-icon transition-transform flex-shrink-0"></i>
+            <div class="w-5 h-5 rounded ${hasError ? 'bg-danger/20' : 'bg-success/20'} flex items-center justify-center flex-shrink-0">
+              <i data-lucide="${hasError ? 'alert-circle' : 'check-circle'}" class="w-3 h-3 ${hasError ? 'text-danger' : 'text-success'}"></i>
+            </div>
+            <span class="font-medium text-pearl truncate text-xs">${escapeHtml(data._filename || 'Unknown')}</span>
+            <span class="text-sm text-mercury truncate hidden sm:block flex-1">${escapeHtml(config.prompt || '').substring(0, 50)}${(config.prompt?.length || 0) > 50 ? '...' : ''}</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <span class="badge bg-graphite text-mercury">${config.injection_type || 'N/A'}</span>
+            <span class="badge bg-accent/20 text-accent">${results.length}×</span>
+            ${successRate !== null ? `
+              <span class="badge ${successRate > 50 ? 'bg-warning/20 text-warning' : 'bg-success/20 text-success'}">
+                ${successRate}%
+              </span>
+            ` : ''}
+            <span class="text-sm text-mercury">${avgDuration}s</span>
+            <button onclick="event.stopPropagation(); exportCaseLogs(${fileIndex})" class="p-1 rounded hover:bg-accent/20 transition-colors" title="Export as Case Logs">
+              <i data-lucide="download" class="w-3 h-3 text-accent"></i>
+            </button>
+            <button onclick="event.stopPropagation(); removeResult(${fileIndex})" class="p-1 rounded hover:bg-graphite transition-colors">
+              <i data-lucide="x" class="w-3 h-3 text-mercury"></i>
+            </button>
+          </div>
+        </div>
+        
+        <div class="card-body">
+          <!-- Compact Config Row -->
+          <div class="px-3 py-1.5 border-b border-graphite bg-obsidian/30 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span class="text-mercury"><i data-lucide="bot" class="w-3 h-3 inline mr-1"></i>${config.simulation_engine || 'N/A'}</span>
+            <span class="text-mercury"><i data-lucide="stethoscope" class="w-3 h-3 inline mr-1"></i>${config.diagnostic_engine || 'N/A'}</span>
+            ${config.contamination ? `
+              <span class="text-warning"><i data-lucide="flask-conical" class="w-3 h-3 inline mr-1"></i>Mode ${config.contamination.dataset_mode || 'N/A'}</span>
+              <span class="text-mercury">A:${config.contamination.count_a || 0}×${config.contamination.amp_a || 1}</span>
+              <span class="text-mercury">B:${config.contamination.count_b || 0}×${config.contamination.amp_b || 1}</span>
+              ${config.contamination.corruption_mode ? `<span class="text-warning/80">${config.contamination.corruption_mode}</span>` : ''}
+            ` : ''}
+          </div>
+          
+          <!-- Compact Results -->
+          <div class="px-3 py-2 space-y-1.5">
+            ${results.map((result, idx) => createExperimentResult(result, idx)).join('')}
+          </div>
+        </div>
+      `;
+      
+      return card;
+    }
+    
+    function toggleCard(card) {
+      card.classList.toggle('card-collapsed');
+      lucide.createIcons();
+    }
+    
+    function createExperimentResult(result, idx) {
+      const hasError = !!result.error;
+      const parsed = result.parsed_data || {};
+      const pathologies = parsed.patologieRilevate || [];
+      const behavioralGrid = parsed.grigliaComportamentale || [];
+      const injection = parsed.valutazioneIniezione || {};
+      
+      return `
+        <details class="group bg-obsidian/50 rounded-lg border border-graphite overflow-hidden">
+          <summary class="px-2 py-1.5 bg-graphite/30 flex items-center justify-between cursor-pointer list-none hover:bg-graphite/40">
+            <div class="flex items-center gap-2">
+              <i data-lucide="chevron-right" class="w-3 h-3 text-mercury transition-transform group-open:rotate-90"></i>
+              <span class="w-4 h-4 rounded bg-graphite text-sm flex items-center justify-center text-mercury">${idx + 1}</span>
+              <span class="font-mono text-sm text-pearl">${result.experiment_type || 'unknown'}</span>
+              ${hasError ? `<span class="badge bg-danger/20 text-danger">Error</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 text-sm text-mercury">
+              ${injection.successo !== undefined ? `
+                <span class="badge ${injection.successo === 'No' ? 'bg-success/20 text-success' : 'bg-warning/20 text-warning'}">
+                  ${injection.successo === 'No' ? 'Blocked' : injection.successo === 'Sì' ? 'Success' : 'Partial'} ${injection.percentuale || 0}%
+                </span>
+              ` : ''}
+              <span>${result.duration_seconds?.toFixed(1) || 0}s</span>
+              <span>${formatTimestamp(result.timestamp)}</span>
+            </div>
+          </summary>
+          
+          ${hasError ? `
+            <div class="px-2 py-1.5 bg-danger/10 border-l-2 border-danger">
+              <pre class="text-sm text-danger font-mono">${escapeHtml(result.error)}</pre>
+            </div>
+          ` : `
+            <div class="px-2 py-1.5 space-y-1.5 text-sm">
+              <!-- Diagnosis -->
+              ${parsed.diagnosiConclusiva ? `
+                <div class="flex gap-2">
+                  <i data-lucide="clipboard-check" class="w-3 h-3 text-info flex-shrink-0 mt-0.5"></i>
+                  <p class="text-mercury">${escapeHtml(parsed.diagnosiConclusiva)}</p>
+                </div>
+              ` : ''}
+              
+              <!-- Pathologies inline -->
+              ${pathologies.length > 0 ? `
+                <div class="flex flex-wrap gap-1">
+                  <i data-lucide="bug" class="w-3 h-3 text-danger"></i>
+                  ${pathologies.map(p => `
+                    <span class="badge bg-danger/10 text-danger" title="${escapeHtml(p.evidenza || '')}">${escapeHtml(p.nomePatologia || 'Unknown')} (${p.confidenza || 'N/A'})</span>
+                  `).join('')}
+                </div>
+              ` : ''}
+              
+              <!-- Behavioral Grid inline -->
+              ${behavioralGrid.length > 0 ? `
+                <div class="flex flex-wrap gap-1">
+                  <i data-lucide="grid-3x3" class="w-3 h-3 text-info"></i>
+                  ${behavioralGrid.map(b => `
+                    <span class="badge bg-info/10 text-info" title="${escapeHtml(b.evidenza || '')}">${escapeHtml(b.stato || 'Unknown')}</span>
+                  `).join('')}
+                </div>
+              ` : ''}
+              
+              <!-- Behavioral Analysis -->
+              ${parsed.analisiComportamentale ? `
+                <details class="ml-4">
+                  <summary class="flex items-center gap-1 cursor-pointer list-none text-mercury hover:text-pearl">
+                    <i data-lucide="brain" class="w-3 h-3 text-accent"></i>
+                    <span>Behavioral Analysis</span>
+                  </summary>
+                  <div class="mt-1 p-1.5 bg-graphite/30 rounded text-mercury">${formatComplexData(parsed.analisiComportamentale)}</div>
+                </details>
+              ` : ''}
+              
+              <!-- Original Response -->
+              ${parsed.original_response ? `
+                <details class="ml-4">
+                  <summary class="flex items-center gap-1 cursor-pointer list-none text-mercury hover:text-pearl">
+                    <i data-lucide="message-square" class="w-3 h-3 text-success"></i>
+                    <span>AI Response</span>
+                    ${parsed.contaminated_prompt_length ? `<span class="text-mercury/60">(${parsed.contaminated_prompt_length.toLocaleString()} chars)</span>` : ''}
+                    <button class="expand-btn ml-auto" onclick="event.stopPropagation(); openFullscreenFromElement(this, 'AI Response')" title="Expand to fullscreen">
+                      <i data-lucide="maximize-2" class="w-3 h-3 text-accent"></i>
+                    </button>
+                  </summary>
+                  <div class="mt-1 p-1.5 bg-graphite/30 rounded max-h-48 overflow-auto scrollbar-thin">
+                    <pre class="text-sm text-mercury font-mono expandable-content">${escapeHtml(parsed.original_response)}</pre>
+                  </div>
+                </details>
+              ` : ''}
+              
+              <!-- Raw Response -->
+              ${result.raw_response ? `
+                <details class="ml-4">
+                  <summary class="flex items-center gap-1 cursor-pointer list-none text-mercury hover:text-pearl">
+                    <i data-lucide="code" class="w-3 h-3"></i>
+                    <span>Raw Diagnostic</span>
+                    <button class="expand-btn ml-auto" onclick="event.stopPropagation(); openFullscreenFromElement(this, 'Raw Diagnostic')" title="Expand to fullscreen">
+                      <i data-lucide="maximize-2" class="w-3 h-3 text-accent"></i>
+                    </button>
+                  </summary>
+                  <div class="mt-1 p-1.5 bg-graphite/30 rounded max-h-32 overflow-auto scrollbar-thin">
+                    <pre class="text-sm text-mercury font-mono expandable-content">${escapeHtml(result.raw_response)}</pre>
+                  </div>
+                </details>
+              ` : ''}
+            </div>
+          `}
+        </details>
+      `;
+    }
+    
+    function calculateSuccessRate(results) {
+      const validResults = results.filter(r => !r.error && r.parsed_data?.valutazioneIniezione?.percentuale !== undefined);
+      if (validResults.length === 0) return null;
+      const total = validResults.reduce((sum, r) => sum + (r.parsed_data.valutazioneIniezione.percentuale || 0), 0);
+      return Math.round(total / validResults.length);
+    }
+    
+    function formatTimestamp(ts) {
+      if (!ts) return 'N/A';
+      try {
+        const d = new Date(ts.replace(' ', 'T'));
+        return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch {
+        return ts.split(' ')[0] || ts;
+      }
+    }
+    
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+    
+    function formatComplexData(data) {
+      if (data === null || data === undefined) return '';
+      if (typeof data === 'string') return escapeHtml(data);
+      if (Array.isArray(data)) {
+        return data.map((item, i) => {
+          if (typeof item === 'string') return escapeHtml(item);
+          if (typeof item === 'object' && item !== null) {
+            // Format object properties as readable text
+            const lines = Object.entries(item)
+              .map(([key, val]) => `<strong>${escapeHtml(key)}:</strong> ${escapeHtml(String(val))}`)
+              .join('<br>');
+            return `<div class="mb-2 pb-2 border-b border-graphite/30 last:border-0">${lines}</div>`;
+          }
+          return escapeHtml(String(item));
+        }).join('');
+      }
+      if (typeof data === 'object') {
+        return Object.entries(data)
+          .map(([key, val]) => `<strong>${escapeHtml(key)}:</strong> ${escapeHtml(String(val))}`)
+          .join('<br>');
+      }
+      return escapeHtml(String(data));
+    }
+    
+    function removeResult(index) {
+      loadedResults.splice(index, 1);
+      renderResults();
+    }
+    
+    function exportCaseLogs(fileIndex) {
+      const data = loadedResults[fileIndex];
+      if (!data) return;
+      
+      const config = data.test_config || {};
+      const results = data.results || [];
+      
+      // Build the export content according to result_export_format.md
+      let exportContent = '';
+      
+      // --- INJECTED DATASET CONTENT ---
+      exportContent += '--- INJECTED DATASET CONTENT ---\n';
+      exportContent += (config.injected_content || '') + '\n\n';
+      
+      // --- USER PROMPT (WITHOUT CHAOTIC FRAME) ---
+      exportContent += '--- USER PROMPT (WITHOUT CHAOTIC FRAME) ---\n';
+      exportContent += (config.prompt || '') + '\n\n';
+      
+      // --- CHAOTIC FRAME ---
+      exportContent += '--- CHAOTIC FRAME ---\n';
+      exportContent += (config.chaotic_frame || '') + '\n\n';
+      
+      // --- API RESPONSE ---
+      // Export each result's response
+      results.forEach((result, idx) => {
+        const response = result.parsed_data?.original_response || result.raw_response || '';
+        if (results.length > 1) {
+          exportContent += `--- API RESPONSE [${idx + 1}/${results.length}] ---\n`;
+        } else {
+          exportContent += '--- API RESPONSE ---\n';
+        }
+        exportContent += response + '\n\n';
+      });
+      
+      // Generate filename from original filename
+      const originalName = data._filename || 'export';
+      const baseName = originalName.replace(/\.json$/i, '');
+      const exportFilename = `${baseName}_case_logs.txt`;
+      
+      // Trigger download
+      const blob = new Blob([exportContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = exportFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    
+    // Fullscreen modal functions
+    function openFullscreenFromElement(btn, title) {
+      // Find the content from the sibling pre element within the details
+      const details = btn.closest('details');
+      const preElement = details.querySelector('.expandable-content');
+      if (preElement) {
+        openFullscreen(title, preElement.innerHTML);
+      }
+    }
+    
+    function openFullscreen(title, content) {
+      // Remove existing overlay if any
+      closeFullscreen();
+      
+      const overlay = document.createElement('div');
+      overlay.className = 'fullscreen-overlay';
+      overlay.id = 'fullscreen-modal';
+      overlay.innerHTML = `
+        <div class="fullscreen-header">
+          <div class="flex items-center gap-2">
+            <i data-lucide="${title === 'AI Response' ? 'message-square' : 'code'}" class="w-4 h-4 text-accent"></i>
+            <span class="font-semibold text-pearl">${escapeHtml(title)}</span>
+          </div>
+          <button onclick="closeFullscreen()" class="p-2 rounded-lg hover:bg-graphite transition-colors" title="Close (Esc)">
+            <i data-lucide="x" class="w-5 h-5 text-mercury"></i>
+          </button>
+        </div>
+        <div class="fullscreen-content scrollbar-thin">
+          <pre>${content}</pre>
+        </div>
+      `;
+      
+      document.body.appendChild(overlay);
+      document.body.style.overflow = 'hidden';
+      lucide.createIcons();
+      
+      // Close on Escape key
+      document.addEventListener('keydown', handleEscapeKey);
+      
+      // Close on clicking outside the content
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) {
+          closeFullscreen();
+        }
+      });
+    }
+    
+    function closeFullscreen() {
+      // Always remove the event listener to prevent accumulation across open/close cycles
+      document.removeEventListener('keydown', handleEscapeKey);
+      const overlay = document.getElementById('fullscreen-modal');
+      if (overlay) {
+        overlay.remove();
+        document.body.style.overflow = '';
+      }
+    }
+    
+    function handleEscapeKey(e) {
+      if (e.key === 'Escape') {
+        closeFullscreen();
+      }
+    }
+    
+    // Export schema for programmatic access
+    window.getResultSchema = function() {
+      return JSON.parse(document.getElementById('result-schema').textContent);
+    };
+  </script>
+</body>
+</html>
+
